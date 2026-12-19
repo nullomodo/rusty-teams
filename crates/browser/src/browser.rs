@@ -105,6 +105,7 @@ struct Inner {
     /// Counts the app's launches of the browser, so watchers reconnect at once.
     launches: tokio::sync::watch::Sender<u64>,
     /// The user name of the account that signs in, when the app knows one.
+    pinned_tenant: std::sync::OnceLock<String>,
     login_hint: std::sync::OnceLock<Box<dyn Fn() -> Option<String> + Send + Sync>>,
     /// Work or personal surface(s) this browser session opens and parks.
     apps: &'static [App],
@@ -261,6 +262,7 @@ impl Browser {
                 other_wait: std::sync::Mutex::new(None),
                 owner: std::sync::Mutex::new(None),
                 launches: tokio::sync::watch::Sender::new(0),
+                pinned_tenant: std::sync::OnceLock::new(),
                 login_hint: std::sync::OnceLock::new(),
                 apps,
                 pipe: std::sync::Mutex::new(None),
@@ -278,6 +280,11 @@ impl Browser {
     /// calls are ignored.
     pub fn set_login_hint(&self, hint: impl Fn() -> Option<String> + Send + Sync + 'static) {
         let _ = self.inner.login_hint.set(Box::new(hint));
+    }
+
+    /// Keep interactive and background launches on the same guest organisation.
+    pub fn pin_guest(&self, tenant: &str) {
+        let _ = self.inner.pinned_tenant.set(tenant.to_owned());
     }
 
     /// The app this profile is managing: `Personal` for a browser built with `PERSONAL_APPS`,
@@ -1069,6 +1076,10 @@ impl Browser {
             crate::launch::FIRST_CHROME_START.call_once(|| {});
             return Err(BrowserError::PortBusy(config.port));
         }
+        let start_urls = match self.inner.pinned_tenant.get() {
+            Some(id) => start_urls_for_tenant(self.behind_mcas(), id),
+            None => start_urls,
+        };
         let hint = self.inner.login_hint.get().and_then(|hint| hint());
         let request = LaunchRequest {
             headless,

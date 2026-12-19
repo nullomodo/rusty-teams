@@ -59,8 +59,30 @@ fn validate(name: &str) -> Result<(), String> {
     }
 }
 
+fn guest_id(name: &str) -> Option<&str> {
+    let id = name.strip_prefix("g-")?;
+    (id.len() == 36 && id.bytes().enumerate().all(|(index, byte)| {
+        if matches!(index, 8 | 13 | 18 | 23) {
+            byte == b'-'
+        } else {
+            byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()
+        }
+    })).then_some(id)
+}
+
+pub fn guest_profile(id: &str) -> Result<String, String> {
+    let name = format!("g-{}", id.to_ascii_lowercase());
+    guest_id(&name).ok_or_else(|| "expected a tenant UUID after --tenant-id".to_owned())?;
+    Ok(name)
+}
+
 /// The name ends up in paths, socket names and the window class.
 fn is_valid_name(name: &str) -> bool {
+    // Reserved outside the normal 32-character namespace so a guest launch can
+    // never pick up an existing named account, including after a relaunch.
+    if guest_id(name).is_some() {
+        return true;
+    }
     !name.is_empty()
         && name.len() <= MAX_NAME_LENGTH
         && name.bytes().all(|byte| {
@@ -110,6 +132,10 @@ impl Account {
             name: name.map(str::to_owned),
             base: OnceLock::new(),
         }))
+    }
+
+    pub fn guest_tenant(&self) -> Option<&str> {
+        guest_id(self.name()?)
     }
 
     pub fn name(&self) -> Option<&str> {

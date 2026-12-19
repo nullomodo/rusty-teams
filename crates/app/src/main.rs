@@ -89,6 +89,7 @@ struct Arguments {
 
 fn parse_arguments(input: impl IntoIterator<Item = String>) -> Result<Arguments, String> {
     let mut arguments = Arguments::default();
+    let mut tenant = None;
     let mut input = input.into_iter();
     while let Some(flag) = input.next() {
         if let Some(name) = flag
@@ -105,6 +106,12 @@ fn parse_arguments(input: impl IntoIterator<Item = String>) -> Result<Arguments,
                 arguments.demo_personal = true;
             }
             "--personal" => arguments.personal = true,
+            "--tenant-id" => {
+                if tenant.is_some() {
+                    return Err("only one --tenant-id is allowed".into());
+                }
+                tenant = Some(store::account::guest_profile(&input.next().unwrap_or_default())?);
+            }
             store::account::ACCOUNT_FLAG => {
                 arguments.account = Some(input.next().unwrap_or_default())
             }
@@ -156,6 +163,20 @@ fn parse_arguments(input: impl IntoIterator<Item = String>) -> Result<Arguments,
             }
             _ => return Err(format!("unknown argument {flag:?}")),
         }
+    }
+    if let Some(profile) = tenant {
+        if arguments.account.is_some() {
+            return Err("--tenant-id creates its own account profile".into());
+        }
+        arguments.account = Some(profile);
+    }
+    if let Some(name) = arguments.account.as_deref()
+        && let Ok(account) = store::account::Account::named(name)
+        && account.guest_tenant().is_some()
+        && (cfg!(windows) || arguments.personal || arguments.demo
+            || arguments.endpoint.is_some() || arguments.database.is_some())
+    {
+        return Err("guest profiles require a managed macOS or Linux work session".into());
     }
     Ok(arguments)
 }
@@ -514,6 +535,21 @@ mod tests {
 
     fn parse(input: &[&str]) -> Result<Arguments, String> {
         parse_arguments(input.iter().map(|argument| argument.to_string()))
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn guest_profile_survives_relaunch() {
+        let id = "AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee";
+        let parsed = parse(&["--tenant-id", id]).unwrap();
+        let account = store::account::Account::named(parsed.account.as_deref().unwrap()).unwrap();
+        assert_eq!(account.guest_tenant(), Some("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"));
+        let again = parse(&["--account", account.name().unwrap()]).unwrap();
+        assert_eq!(again.account, parsed.account);
+        assert!(parse(&["--tenant-id", id, "--personal"]).is_err());
+        assert!(parse(&["--tenant-id", id, "--account", "work"]).is_err());
+        assert!(parse(&["--tenant-id", "../work"]).is_err());
+        assert!(parse(&["--tenant-id"]).is_err());
     }
 
     #[test]

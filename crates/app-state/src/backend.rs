@@ -230,6 +230,10 @@ fn core_error_state(error: &teams_core::Error, renewal: &RenewalWait) -> Connect
 /// follow it into the personal path as before.
 async fn refuse_consumer_token(refusal: &RefusalOnce, events: &EventSender) {
     let account = &refusal.account;
+    // Keep the existing error and retry path. A Free relaunch would lose the requested org.
+    if account.guest_tenant().is_some() {
+        return;
+    }
     if refusal.handled.set(()).is_ok() {
         match consumer_refusal(app_base::account_context::os_sso_refused(account)) {
             ConsumerRefusal::FollowPersonal => {
@@ -392,11 +396,13 @@ async fn supervise(
     }
     let home = Home::connect(account, transport, &events).await;
     let watches = OrgWatches::default();
-    tokio::spawn(org_list(
-        home.session.clone(),
-        watches.clone(),
-        events.clone(),
-    ));
+    if home.account.guest_tenant().is_none() {
+        tokio::spawn(org_list(
+            home.session.clone(),
+            watches.clone(),
+            events.clone(),
+        ));
+    }
     tokio::spawn(msal_key_loop(home.session.clone()));
     let org = OrgBackend::open(&home, None, store, &events);
     // Calls stay on the home tenant's registration, like rings for the home org while a guest org is open.
@@ -520,7 +526,10 @@ impl Home {
             match Session::with_transport(transport.clone(), SessionConfig::for_app()).await {
                 Ok(session) => {
                     renewal.renewed();
-                    break session;
+                    break match account.guest_tenant() {
+                        Some(id) => session.in_tenant(id),
+                        None => session,
+                    };
                 }
                 Err(error) => {
                     let state = session_error_state(&error, &renewal);
@@ -644,7 +653,7 @@ impl OrgBackend {
             home.renewal.clone(),
         ));
         // A guest has no calendar in the org it visits: the home org keeps the Outlook calendar.
-        if guest_tenant.is_none() {
+        if guest_tenant.is_none() && home.account.guest_tenant().is_none() {
             tasks.spawn(calendar_loop(
                 home.account.clone(),
                 home.session.clone(),

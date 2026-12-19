@@ -1,0 +1,26 @@
+name: Guest macOS build
+on:
+  push:
+    branches: [guest-tenant]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guest:
+    runs-on: macos-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: 1.100.1
+      - run: cargo test --locked -p app guest_profile_survives_relaunch
+      - run: scripts/build-macos.sh crates/app teams
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: guest-mac-arm64
+          path: target/aarch64-apple-darwin/release/teams-macos.zip
+          if-no-files-found: error
+          retention-days: 7

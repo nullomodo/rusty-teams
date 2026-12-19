@@ -2289,6 +2289,11 @@ impl AppState {
         realm: session::RealmKind,
         cx: &mut Context<Self>,
     ) {
+        let realm = if self.account.guest_tenant().is_some() {
+            session::RealmKind::Work
+        } else {
+            realm
+        };
         match realm {
             session::RealmKind::Personal => {
                 app_base::account_context::adopt_personal(&self.account, email.to_owned());

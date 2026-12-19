@@ -487,6 +487,9 @@ impl BrowserHost {
         };
         let endpoint = &endpoint(browser.config().port);
         let typed_email = self.0.typed_email.clone();
+        if let Some(id) = account.guest_tenant() {
+            browser.pin_guest(id);
+        }
         browser.set_login_hint({
             let store = store.clone();
             move || login_hint(&|key: &str| store.meta(key), &typed_email)
