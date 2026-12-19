@@ -229,7 +229,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{alias, restored, tenant, valid_name, write};
     const ID: &str = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 
     #[test]
