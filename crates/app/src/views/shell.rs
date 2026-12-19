@@ -1657,10 +1657,16 @@ impl Render for AppShell {
         let title_bar = render_title_bar(
             show_apps,
             crate::active_appearance::current(cx).app_icon,
-            state
-                .account
-                .name()
-                .map(|name| SharedString::from(name.to_owned())),
+            {
+                #[cfg(target_os = "macos")]
+                if !state.mode.demo {
+                    Some(crate::guest_picker::badge(&state.account))
+                } else {
+                    None
+                }
+                #[cfg(not(target_os = "macos"))]
+                state.account.name().map(|name| SharedString::from(name.to_owned()))
+            },
             mode_label(state.mode),
             [
                 update_button(

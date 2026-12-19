@@ -1,7 +1,7 @@
 name: Guest macOS build
 on:
   push:
-    branches: [guest-tenant]
+    branches: [guest-picker]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,11 +16,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
           toolchain: 1.100.1
-      - run: cargo test --locked -p app guest_profile_survives_relaunch
+      - run: cargo test --locked -p app -- guest_profile menu_bar_follows_the_teams_menus
       - run: scripts/build-macos.sh crates/app teams
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: guest-mac-arm64
+          name: guest-picker-mac-arm64
           path: target/aarch64-apple-darwin/release/teams-macos.zip
           if-no-files-found: error
           retention-days: 7

@@ -281,7 +281,15 @@ impl RenderOnce for TitleBarRow {
                         .child(app_base::APP_NAME),
                 )
             })
-            .children(self.account.map(account_pill))
+            .children(self.account.map(|account| {
+                let pill = account_pill(account);
+                #[cfg(target_os = "macos")]
+                let pill = outside_caption(pill.id("guest-picker").cursor_pointer()
+                    .hover(|style| style.bg(theme::accent_text().opacity(0.23)))
+                    .on_click(|_, window, cx| crate::guest_picker::open(window, cx))
+                    .into_any_element());
+                pill
+            }))
             .children(self.mode_label.map(mode_pill));
         let trailing = h_flex()
             .debug_selector(|| "shell/title-bar/trailing".into())

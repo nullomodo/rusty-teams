@@ -27,6 +27,7 @@ actions!(
     app_menu,
     [
         AboutApp,
+        GuestAccounts,
         HideApp,
         HideOtherApps,
         ShowAllApps,
@@ -72,6 +73,13 @@ pub fn install(state: Entity<AppState>, cx: &mut App) {
     // The main window handles `OpenSettings` itself; this runs when another window
     // (a call) is in front or the main window is closed into the tray.
     cx.on_action(|_: &OpenSettings, cx| open_settings(SettingsSection::General, cx));
+    cx.on_action(|_: &GuestAccounts, cx| {
+        if let Some(handle) = cx.active_window() {
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, window, cx| crate::guest_picker::open(window, cx));
+            });
+        }
+    });
     cx.on_action(|_: &HideApp, cx| cx.hide());
     cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
@@ -196,6 +204,7 @@ pub fn menus(updates: bool) -> Vec<Menu> {
             MenuItem::action(tr_with("app_menu.about", &app), AboutApp),
             MenuItem::separator(),
             MenuItem::action(tr("app_menu.settings"), OpenSettings),
+            MenuItem::action("Accounts and organisations…", GuestAccounts),
             MenuItem::separator(),
             MenuItem::os_submenu(tr("app_menu.services"), SystemMenuType::Services),
             MenuItem::separator(),
@@ -325,6 +334,7 @@ mod tests {
                 AboutApp.name(),
                 "-",
                 OpenSettings.name(),
+                super::GuestAccounts.name(),
                 "-",
                 "services",
                 "-",

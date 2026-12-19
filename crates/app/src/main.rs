@@ -11,6 +11,8 @@ pub mod agents;
 #[cfg(target_os = "macos")]
 mod app_menu;
 pub mod call;
+#[cfg(target_os = "macos")]
+mod guest_picker;
 mod http_identity;
 mod i18n;
 mod inline_video;
@@ -106,6 +108,8 @@ fn parse_arguments(input: impl IntoIterator<Item = String>) -> Result<Arguments,
                 arguments.demo_personal = true;
             }
             "--personal" => arguments.personal = true,
+            #[cfg(target_os = "macos")]
+            "--default-profile" => {},
             "--tenant-id" => {
                 if tenant.is_some() {
                     return Err("only one --tenant-id is allowed".into());
@@ -233,6 +237,14 @@ fn main() {
             std::process::exit(2);
         }
     };
+    #[cfg(target_os = "macos")]
+    let arguments = {
+        let mut args = arguments;
+        if std::env::args().len() == 1 && std::env::var_os(updater::RELAUNCH_ENV).is_none() {
+            args.account = guest_picker::resume();
+        }
+        args
+    };
     if let Some(account) = &arguments.account
         && let Err(error) = store::account::select(account)
     {
@@ -307,6 +319,13 @@ fn main() {
             return;
         }
         sign_out_notice = sign_out::finish_pending(&account);
+        #[cfg(target_os = "macos")]
+        if arguments.endpoint.is_none() && arguments.remote_command.is_none()
+            && arguments.open_link.is_none() && !arguments.autostart
+            && guest_picker::remember(&account).is_err()
+        {
+            log::warn!("Unable to save the selected organisation");
+        }
     } else if let Some(link) = &arguments.open_link {
         // Demo and test databases skip the single-instance claim, which would queue the link.
         single_instance::queue_command(&RemoteCommand::OpenLink(link.clone()).encode());
